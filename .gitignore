@@ -44,12 +44,14 @@ wheels/
 .installed.cfg
 *.egg
 
-# Bancos locais e índices vetoriais (desenvolvimento)
+# Bancos locais, dados brutos coletados e índices vetoriais
 *.sqlite3
 *.db
 *.db-journal
 chroma_db/
 faiss_index/
+data/raw/
+data/indices/
 
 # =============================================================================
 # Node.js / React + Vite (Frontend)

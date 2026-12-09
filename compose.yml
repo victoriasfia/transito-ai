@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: docker.io/library/postgres:16-alpine
+    container_name: transito-ai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-transito}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-transito_dev_pwd}
+      POSTGRES_DB: ${POSTGRES_DB:-transito_ai}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-transito} -d ${POSTGRES_DB:-transito_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
