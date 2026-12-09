@@ -88,6 +88,7 @@ export async function sendChatMessage({
 
   const data = await response.json();
   return {
+    id: data.message_id,
     content: data.content || '',
     sources: Array.isArray(data.sources) ? data.sources : [],
   };

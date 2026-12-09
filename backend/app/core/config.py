@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     # LLM — GroqCloud
     groq_api_key: str = ""
     groq_model: str = "llama-3.3-70b-versatile"
-    llm_temperature: float = 0.1
+    llm_temperature: float = 0.0
     llm_max_tokens: int = 1400
 
     @field_validator("database_url", mode="before")

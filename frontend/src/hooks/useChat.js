@@ -202,7 +202,7 @@ export function useChat() {
         });
 
         const assistantMessage = {
-          id: generateId('msg-ai'),
+          id: aiReply.id || generateId('msg-ai'),
           role: 'assistant',
           content: aiReply.content,
           sources: aiReply.sources || [],

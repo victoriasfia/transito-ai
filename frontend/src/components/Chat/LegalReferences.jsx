@@ -4,6 +4,7 @@ import {
   Button,
   Chip,
   Collapse,
+  Link,
   Paper,
   Stack,
   Typography,
@@ -12,6 +13,7 @@ import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 import GavelRoundedIcon from '@mui/icons-material/GavelRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded';
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 
 export default function LegalReferences({
   sources = [],
@@ -159,12 +161,50 @@ export default function LegalReferences({
                   sx={{
                     color: '#1e293b',
                     fontSize: '0.82rem',
-                    fontWeight: 500,
+                    fontWeight: 600,
                     mt: 0.25,
                   }}
                 >
                   {source.title}
                 </Typography>
+              )}
+
+              {source.excerpt && (
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: '#475569',
+                    fontSize: '0.77rem',
+                    lineHeight: 1.45,
+                    fontStyle: 'italic',
+                    borderLeft: '2px solid #93c5fd',
+                    pl: 1,
+                    mt: 0.35,
+                  }}
+                >
+                  &ldquo;{source.excerpt}&rdquo;
+                </Typography>
+              )}
+
+              {source.source_url && (
+                <Box sx={{ mt: 0.35 }}>
+                  <Link
+                    href={source.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    underline="hover"
+                    sx={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 0.5,
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                    }}
+                  >
+                    Ver texto oficial no Planalto
+                    <OpenInNewRoundedIcon sx={{ fontSize: 13 }} />
+                  </Link>
+                </Box>
               )}
             </Paper>
           ))}
