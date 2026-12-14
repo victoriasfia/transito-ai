@@ -5,41 +5,11 @@ Interface de chat conversacional especializada em normas de trânsito brasileira
 ## Tecnologias
 
 - **React** (JavaScript + React Hooks)
-- **Vite**
+- **Vite** (com code splitting otimizado)
 - **Material UI (`@mui/material` + `@mui/icons-material`)**
 - **React Markdown (`react-markdown` + `remark-gfm`)**
 
-## Estrutura do Projeto
-
-```text
-src/
-├── components/
-│   ├── Chat/
-│   │   ├── LegalReferences.jsx   # Exibição de fontes e artigos do CTB/CONTRAN
-│   │   ├── MessageInput.jsx      # Campo de envio (Enter / Shift+Enter / Loading)
-│   │   ├── MessageItem.jsx       # Blocos de mensagens, Markdown, copiar e avaliar
-│   │   ├── MessageList.jsx       # Lista rolável de mensagens e indicador da IA
-│   │   └── WelcomeScreen.jsx     # Boas-vindas e sugestões de perguntas do CTB
-│   ├── Header/
-│   │   └── ChatHeader.jsx        # Cabeçalho responsivo e controle da sidebar
-│   ├── Settings/
-│   │   └── SettingsDialog.jsx    # Modal de preferências e gestão do histórico
-│   └── Sidebar/
-│       └── Sidebar.jsx           # Sidebar escura, Nova conversa, histórico e exclusão
-├── data/
-│   └── mockCtbResponses.js       # Base simulada de respostas jurídicas do CTB
-├── hooks/
-│   ├── useChat.js                # Estado principal do chat e ações
-│   └── useLocalStorage.js        # Persistência sincronizada no navegador
-├── services/
-│   └── chatService.js            # Camada de comunicação preparada para FastAPI
-├── theme/
-│   └── theme.js                  # Tema personalizado MUI (azul, branco, cinza e sidebar escura)
-├── App.jsx
-└── main.jsx
-```
-
-## Como Executar
+## Como Executar Localmente
 
 ```bash
 cd frontend
@@ -47,11 +17,18 @@ npm install
 npm run dev
 ```
 
-## Futura Integração com FastAPI
+## Deploy no Render (Plano Gratuito — Static Site)
 
-A aplicação já possui uma camada de serviço desacoplada em `src/services/chatService.js`. Para alternar do modo simulado local para um backend **FastAPI**, crie um arquivo `.env` baseado em `.env.example`:
+No plano gratuito do Render, publique o frontend como **Static Site** (100% gratuito, **não consome as 750 horas mensais** do Web Service e nunca hiberna):
 
-```env
-VITE_USE_MOCK_API=false
-VITE_API_BASE_URL=http://localhost:8000/api/v1
-```
+1. No painel do Render, clique em **New +** -> **Static Site** e selecione este repositório.
+2. Preencha as configurações de build:
+   - **Root Directory:** `frontend`
+   - **Build Command:** `npm ci && npm run build`
+   - **Publish Directory:** `dist`
+3. Em **Environment Variables** do Static Site, adicione:
+   - `VITE_USE_MOCK_API` = `false`
+   - `VITE_API_BASE_URL` = `https://<sua-url-do-backend>.onrender.com/api/v1`
+4. Em **Redirects / Rewrites** (para rotas SPA):
+   - **Source:** `/*` | **Destination:** `/index.html` | **Action:** `Rewrite`
+5. No serviço do **Backend** no Render, atualize a variável `CORS_ORIGINS` com a URL gerada do seu Static Site (ex.: `https://transito-ai-frontend.onrender.com`).
