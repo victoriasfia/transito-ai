@@ -1,4 +1,5 @@
 services:
+  # 1. Backend FastAPI
   - type: web
     name: transito-ai-backend
     runtime: docker
@@ -25,6 +26,30 @@ services:
         fromDatabase:
           name: transito-ai-db
           property: connectionString
+
+  # 2. Frontend
+  - type: web
+    name: transito-ai
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_USE_MOCK_API
+        value: "false"
+      - key: VITE_BACKEND_HOST
+        fromService:
+          type: web
+          name: transito-ai-backend
+          property: host
 
 databases:
   - name: transito-ai-db
