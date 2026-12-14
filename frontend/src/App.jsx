@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Box, Snackbar } from '@mui/material';
 import Sidebar from './components/Sidebar/Sidebar';
 import ChatHeader from './components/Header/ChatHeader';
@@ -7,6 +7,7 @@ import MessageList from './components/Chat/MessageList';
 import MessageInput from './components/Chat/MessageInput';
 import SettingsDialog from './components/Settings/SettingsDialog';
 import { useChat } from './hooks/useChat';
+import { warmupBackend } from './services/chatService';
 
 export default function App() {
   const {
@@ -30,6 +31,11 @@ export default function App() {
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [copyFeedbackOpen, setCopyFeedbackOpen] = useState(false);
+
+  // Aciona wake-up antecipado do backend gratuito no Render ao abrir o app
+  useEffect(() => {
+    warmupBackend();
+  }, []);
 
   return (
     <Box
