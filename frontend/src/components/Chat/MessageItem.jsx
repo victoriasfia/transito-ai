@@ -34,6 +34,24 @@ function formatMessageTime(isoString) {
   }
 }
 
+/**
+ * Remove cabeçalhos genéricos e qualquer bloco "Dispositivos Legais Vigentes"
+ * (inclusive de conversas antigas salvas no localStorage).
+ */
+function sanitizeAssistantContent(rawContent = '') {
+  return rawContent
+    .replace(/\n*#{1,4}\s*Dispositivos Legais Vigentes[\s\S]*$/i, '')
+    .replace(
+      /^\s*#{1,4}\s*(?:Fundamenta[çc][ãa]o no C[óo]digo de Tr[âa]nsito Brasileiro(?:\s*\(CTB\))?|Infra[çc][õo]es e Penalidades Identificadas)\s*\n+/gim,
+      ''
+    )
+    .replace(
+      /\n*\*Nota:\s*Resposta gerada em modo extrativo local[\s\S]*?\*\s*$/i,
+      ''
+    )
+    .trim();
+}
+
 export default function MessageItem({
   message,
   showSourcesByDefault,
@@ -42,6 +60,9 @@ export default function MessageItem({
 }) {
   const [copied, setCopied] = useState(false);
   const isUser = message.role === 'user';
+  const displayContent = isUser
+    ? message.content
+    : sanitizeAssistantContent(message.content);
 
   const handleCopy = async () => {
     const sourcesText =
@@ -51,7 +72,7 @@ export default function MessageItem({
             .join('\n')}`
         : '';
 
-    const fullText = `${message.content}${sourcesText}`;
+    const fullText = `${displayContent}${sourcesText}`;
 
     try {
       await navigator.clipboard.writeText(fullText);
@@ -244,7 +265,7 @@ export default function MessageItem({
           >
             <Box className="markdown-content">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {message.content}
+                {displayContent}
               </ReactMarkdown>
             </Box>
 

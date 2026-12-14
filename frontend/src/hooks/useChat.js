@@ -4,11 +4,11 @@ import { sendChatMessage, sendFeedbackToApi } from '../services/chatService';
 
 const STORAGE_KEYS = {
   CONVERSATIONS: 'transito_ai_conversations_v1',
-  SETTINGS: 'transito_ai_settings_v1',
+  SETTINGS: 'transito_ai_settings_v2',
 };
 
 const DEFAULT_SETTINGS = {
-  showSourcesByDefault: true,
+  showSourcesByDefault: false,
   responseStyle: 'detailed', // 'detailed' | 'concise'
   enterToSend: true,
 };
@@ -29,16 +29,10 @@ const INITIAL_SAMPLE_CONVERSATIONS = [
       {
         id: 'msg-sample-ai-1',
         role: 'assistant',
-        content: `### Limite de Pontos para Suspensão da CNH
+        content: `**Depende** da quantidade de infrações gravíssimas cometidas nos últimos 12 meses, pois o limite atual é escalonado:
 
-Com a atualização trazida pela **Lei nº 14.071/2020** ao **Art. 261, inciso I do CTB**, o limite de pontos acumulados no período de **12 meses** passou a ser **escalonado**, variando conforme a quantidade de infrações **gravíssimas** cometidas pelo condutor:
-
-* **40 pontos:** caso não conste **nenhuma** infração gravíssima nos últimos 12 meses.
-* **30 pontos:** caso conste **1 (uma)** infração gravíssima nos últimos 12 meses.
-* **20 pontos:** caso constem **2 (duas) ou mais** infrações gravíssimas nos últimos 12 meses.
-
-#### Regra Especial para Motoristas Profissionais (EAR)
-Condutores que exercem atividade remunerada ao veículo (**EAR** registrado na CNH) possuem o limite fixo de **40 pontos**, **independentemente** da natureza ou quantidade de infrações gravíssimas registradas.`,
+- **Art. 261, I do CTB:** a suspensão ocorre com **40 pontos** (sem infração gravíssima), **30 pontos** (com 1 gravíssima) ou **20 pontos** (com 2 ou mais gravíssimas).
+- **Art. 261, § 5º do CTB:** motoristas profissionais com **EAR** têm limite fixo de **40 pontos**, independentemente de infrações gravíssimas.`,
         sources: [
           {
             code: 'Art. 261, I, a, b, c e § 5º do CTB',

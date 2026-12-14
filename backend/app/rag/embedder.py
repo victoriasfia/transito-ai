@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 # Expansão semântica de sinônimos coloquiais -> terminologia normativa do CTB
 PORTUGUESE_TRAFFIC_SYNONYMS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bambul[âa]ncias?\b|\bbombeiros?\b|\bviaturas?\b|\bsirene\b|\bsocorro\b|\bemerg[êe]ncia\b", re.I), "ambulâncias socorro incêndio salvamento polícia prioridade trânsito passagem livre art 29 189"),
     (re.compile(r"\bdescal[çc][oa]\b|\bchinelo\b|\bsand[áa]lia\b|\brasteirinha\b|\bsalto\b|\btamanco\b|\bsapato\b", re.I), "usando calçado que não se firme nos pés comprometa utilização dos pedais dirigir art 252"),
     (re.compile(r"\bfumar\b|\bfumando\b|\bcigarro\b|\bcomer\b|\bcomendo\b", re.I), "dirigir veículo com apenas uma das mãos art 252"),
     (re.compile(r"\bbra[çc]o\s+(?:para|pra|do lado de)\s+fora\b", re.I), "dirigir veículo com o braço do lado de fora art 252"),

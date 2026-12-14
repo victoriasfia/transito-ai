@@ -87,3 +87,72 @@ def test_guardrails_blocks_low_score_and_formats_sources() -> None:
     sources = build_verified_sources([high_prov], [])
     assert len(sources) == 1
     assert sources[0].code == "Art. 1º do CTB"
+
+
+
+def test_compact_format_and_strict_source_filtering() -> None:
+    from app.llm.orchestrator import _synthesize_extractive_markdown, clean_response_formatting
+    from app.llm.prompts import build_system_prompt
+    from app.llm.tools import ToolExecutionContext
+    from app.schemas.infraction import InfractionItemSchema
+
+    prompt = build_system_prompt()
+    assert "Sem rodeios ou títulos genéricos" in prompt
+    assert "**Natureza:**" in prompt
+
+    inf_252_i = InfractionItemSchema(
+        infraction_uid="CTB:ART-252:I",
+        article_number="252",
+        article_code="Art. 252, I",
+        subdivision="I",
+        conduct_description="Dirigir o veículo: com o braço do lado de fora",
+        severity="media",
+        points=4,
+        multiplier=1,
+        base_fine_brl=130.16,
+        final_fine_brl=130.16,
+        penalties_raw="multa",
+        administrative_measures_raw=None,
+        is_self_suspending=False,
+        category="Infrações de Circulação",
+        validity_status="vigente",
+        source_url="https://www.planalto.gov.br/ccivil_03/leis/l9503compilado.htm#art252",
+    )
+    inf_252_iv = inf_252_i.model_copy(
+        update={
+            "infraction_uid": "CTB:ART-252:IV",
+            "article_code": "Art. 252, IV",
+            "subdivision": "IV",
+            "conduct_description": "Dirigir o veículo: usando calçado que não se firme nos pés",
+        }
+    )
+    unrelated_prov = ProvisionSearchItem(
+        provision_uid="CTB:ART-181",
+        article_number="181",
+        article_heading="Art. 181",
+        chapter="CAPÍTULO XV",
+        category="Estacionamento",
+        validity_status="vigente",
+        text_current="Estacionar o veículo...",
+        source_url="https://www.planalto.gov.br/ccivil_03/leis/l9503compilado.htm#art181",
+        similarity_score=0.52,
+    )
+
+    ctx = ToolExecutionContext(db=None)  # type: ignore[arg-type]
+    ctx.add_provisions([unrelated_prov])
+    ctx.add_infractions([inf_252_iv])
+    extractive = _synthesize_extractive_markdown(ctx, user_message="Multa por calçado solto")
+    assert extractive.startswith("> **Art. 252, IV do CTB**")
+    assert "Dispositivos Legais Vigentes" not in extractive
+    assert "Fundamentação no Código de Trânsito Brasileiro" not in extractive
+
+    dirty = "**Sim**, é permitido.\n\n#### Dispositivos Legais Vigentes\nTexto longo..."
+    assert clean_response_formatting(dirty) == "**Sim**, é permitido."
+
+    filtered = build_verified_sources(
+        [unrelated_prov],
+        [inf_252_i, inf_252_iv],
+        answer_text="**Sim**, permitido.\n\n- **Art. 252, IV do CTB:** veda apenas calçado solto.",
+    )
+    assert len(filtered) == 1
+    assert filtered[0].code == "Art. 252, IV do CTB"

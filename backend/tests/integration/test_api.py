@@ -132,3 +132,53 @@ async def test_api_search_and_infractions_endpoints_with_overrides() -> None:
                 assert i_resp.json()["results"][0]["final_fine_brl"] == 880.41
     finally:
         app.dependency_overrides.clear()
+
+
+
+async def test_groq_synthesis_survives_tool_use_failed_error() -> None:
+    """Se a etapa de tool_calls da Groq falhar (400 tool_use_failed), a síntese final na Groq ainda deve ocorrer."""
+
+    class ToolFailThenSynthesizeClient:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def create_completion(
+            self,
+            messages: list[dict[str, Any]],
+            tools: list[dict[str, Any]] | None = None,
+        ) -> Any:
+            self.calls += 1
+            if tools:
+                raise RuntimeError("tool_use_failed")
+            msg = SimpleNamespace(
+                content=(
+                    "**Sim**, a autuação pode ser questionada em recurso administrativo caso a manobra "
+                    "tenha ocorrido exclusivamente para abrir passagem a veículo de socorro em serviço de urgência.\n\n"
+                    "- **Art. 29, VII do CTB:** ambulâncias em serviço de urgência gozam de prioridade de trânsito, sendo dever dos demais condutores deixar livre a passagem."
+                ),
+                tool_calls=None,
+            )
+            return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+
+    fake_db = AsyncMock()
+    client = ToolFailThenSynthesizeClient()
+
+    with (
+        patch(
+            "app.llm.orchestrator.retrieve_provisions",
+            new=AsyncMock(return_value=[SAMPLE_PROV_261]),
+        ),
+        patch(
+            "app.llm.orchestrator.query_infractions",
+            new=AsyncMock(return_value=[]),
+        ),
+    ):
+        reply = await generate_grounded_chat_reply(
+            db=fake_db,
+            user_message="Se eu fizer uma conversão proibida para dar passagem a uma ambulância, posso anular a multa?",
+            llm_client=client,
+        )
+
+    assert client.calls == 2
+    assert reply.content.startswith("**Sim**")
+    assert "Dispositivos Legais Vigentes" not in reply.content

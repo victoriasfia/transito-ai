@@ -17,98 +17,51 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 
 export default function LegalReferences({
   sources = [],
-  defaultExpanded = true,
+  defaultExpanded = false,
 }) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useState(Boolean(defaultExpanded));
 
   if (!Array.isArray(sources) || sources.length === 0) {
     return null;
   }
 
   return (
-    <Box
-      sx={{
-        mt: 2.25,
-        pt: 1.75,
-        borderTop: '1px solid',
-        borderColor: '#e2e8f0',
-      }}
-    >
-      <Stack
-        direction="row"
+    <Box sx={{ mt: 1.5 }}>
+      <Button
+        size="small"
+        variant="text"
+        color="primary"
+        onClick={() => setExpanded((prev) => !prev)}
+        startIcon={<MenuBookRoundedIcon sx={{ fontSize: 16 }} />}
+        endIcon={
+          expanded ? (
+            <ExpandLessRoundedIcon fontSize="small" />
+          ) : (
+            <ExpandMoreRoundedIcon fontSize="small" />
+          )
+        }
         sx={{
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 1,
+          py: 0.35,
+          px: 1,
+          ml: -1,
+          borderRadius: 1.75,
+          fontSize: '0.77rem',
+          fontWeight: 600,
+          color: 'text.secondary',
+          '&:hover': {
+            color: 'primary.main',
+            bgcolor: '#eff6ff',
+          },
         }}
       >
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <MenuBookRoundedIcon
-            sx={{ fontSize: 17, color: 'primary.main' }}
-          />
-          <Typography
-            variant="caption"
-            sx={{
-              fontWeight: 700,
-              color: 'text.primary',
-              letterSpacing: '0.02em',
-              fontSize: '0.78rem',
-            }}
-          >
-            Fontes e Referências Legais ({sources.length})
-          </Typography>
-        </Stack>
+        {expanded
+          ? `Ocultar fundamentação (${sources.length})`
+          : `Fontes e Referências (${sources.length})`}
+      </Button>
 
-        <Button
-          size="small"
-          color="primary"
-          onClick={() => setExpanded((prev) => !prev)}
-          endIcon={
-            expanded ? (
-              <ExpandLessRoundedIcon fontSize="small" />
-            ) : (
-              <ExpandMoreRoundedIcon fontSize="small" />
-            )
-          }
-          sx={{
-            py: 0.25,
-            px: 1,
-            fontSize: '0.76rem',
-            fontWeight: 600,
-          }}
-        >
-          {expanded ? 'Ocultar detalhes' : 'Ver fundamentação'}
-        </Button>
-      </Stack>
-
-      {/* Resumo em chips quando recolhido */}
-      {!expanded && (
-        <Stack
-          direction="row"
-          sx={{ flexWrap: 'wrap', gap: 0.75, mt: 1 }}
-        >
-          {sources.map((source, idx) => (
-            <Chip
-              key={`${source.code}-${idx}`}
-              icon={<GavelRoundedIcon sx={{ fontSize: '13px !important' }} />}
-              label={source.code}
-              size="small"
-              sx={{
-                bgcolor: '#eff6ff',
-                color: '#1e40af',
-                fontWeight: 600,
-                fontSize: '0.74rem',
-                borderRadius: 1.75,
-              }}
-            />
-          ))}
-        </Stack>
-      )}
-
-      {/* Cartões detalhados de fundamentação jurídica */}
-      <Collapse in={expanded} timeout="auto">
-        <Stack spacing={1} sx={{ mt: 1.25 }}>
+      {/* Cards exibidos apenas quando o usuário clica explicitamente para expandir */}
+      <Collapse in={expanded} timeout="auto" unmountOnExit>
+        <Stack spacing={1} sx={{ mt: 1 }}>
           {sources.map((source, index) => (
             <Paper
               key={`${source.code}-${index}`}
