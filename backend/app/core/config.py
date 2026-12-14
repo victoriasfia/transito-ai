@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     app_env: str = "development"  # development | production | test
     app_port: int = 8000
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origin_regex: str | None = None
 
     # Banco de dados (compatível com PostgreSQL via Podman, Render, Neon ou SQLite em testes)
     database_url: str = (
@@ -72,7 +73,7 @@ class Settings(BaseSettings):
         if self.cors_origins.strip() == "*":
             return ["*"]
         return [
-            origin.strip()
+            origin.strip().rstrip("/")
             for origin in self.cors_origins.split(",")
             if origin.strip()
         ]
