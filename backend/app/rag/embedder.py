@@ -3,9 +3,6 @@ import logging
 import pickle
 import re
 from pathlib import Path
-from pathlib import Path
-import pickle
-import re
 from threading import Lock
 from typing import Protocol
 
@@ -21,6 +18,18 @@ logger = logging.getLogger(__name__)
 
 # Expansão semântica de sinônimos coloquiais -> terminologia normativa do CTB
 PORTUGUESE_TRAFFIC_SYNONYMS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bdescal[çc][oa]\b|\bchinelo\b|\bsand[áa]lia\b|\brasteirinha\b|\bsalto\b|\btamanco\b|\bsapato\b", re.I), "usando calçado que não se firme nos pés comprometa utilização dos pedais dirigir art 252"),
+    (re.compile(r"\bfumar\b|\bfumando\b|\bcigarro\b|\bcomer\b|\bcomendo\b", re.I), "dirigir veículo com apenas uma das mãos art 252"),
+    (re.compile(r"\bbra[çc]o\s+(?:para|pra|do lado de)\s+fora\b", re.I), "dirigir veículo com o braço do lado de fora art 252"),
+    (re.compile(r"\bpet\b|\bcachorro\b|\bgato\b|\banimal\b", re.I), "transportando animais esquerda entre braços pernas partes externas art 235 252"),
+    (re.compile(r"\bfones?\b|\bheadphone\b|\bairpods?\b", re.I), "fones nos ouvidos conectados aparelhagem sonora telefone celular art 252"),
+    (re.compile(r"\binsulfilm\b|\bpel[íi]cula\b|\bvidro escuro\b", re.I), "áreas envidraçadas visibilidade painéis películas refletivas art 230"),
+    (re.compile(r"\bescapamento\b|\bdescarga livre\b|\bbarulho\b|\bsilenciador\b", re.I), "descarga livre silenciador de motor de explosão defeituoso deficiente inoperante art 230"),
+    (re.compile(r"\bpneu careca\b|\bmau estado\b|\bestepe\b", re.I), "mau estado de conservação comprometendo segurança equipamento obrigatório art 230"),
+    (re.compile(r"\bracha\b|\bpega\b|\bempinar\b|\bgrau\b|\bmanobra perigosa\b|\barrancada\b", re.I), "corrida disputa competição manobra perigosa arrancada brusca derrapagem uma roda art 173 174 175 244"),
+    (re.compile(r"\bcinto\b|\bsem cinto\b", re.I), "deixar condutor passageiro usar cinto segurança art 65 167"),
+    (re.compile(r"\bbanguela\b|\bponto morto\b|\bdesengrenado\b", re.I), "transitar com o veículo desengrenado em declive art 231"),
+    (re.compile(r"\bcrlv\b|\blicenciamento\b|\bdocumento atrasado\b|\bipva\b", re.I), "veículo não esteja registrado devidamente licenciado documentos porte obrigatório art 130 133 230 232"),
     (re.compile(r"\bbaf[ôo]metro\b|\betil[ôo]metro\b|\blei seca\b|\bb[êe]bado\b", re.I), "álcool substância psicoativa teste art 165 165-A 277 306"),
     (re.compile(r"\bcadeirinha\b|\bbeb[êe] conforto\b|\bassento de eleva[çc][ãa]o\b", re.I), "crianças idade inferior dez anos banco traseiro retenção art 64 168"),
     (re.compile(r"\bsinal vermelho\b|\bfurar sinal\b|\bsem[áa]foro\b", re.I), "avançar sinal vermelho semáforo parada obrigatória art 208"),
@@ -29,7 +38,7 @@ PORTUGUESE_TRAFFIC_SYNONYMS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bvelocidade\b|\bradar\b|\bacima do limite\b", re.I), "velocidade superior máxima permitida vinte cinquenta por cento art 218"),
     (re.compile(r"\bmoto\b|\bmotociclista\b|\bgarupa\b|\bviseira\b", re.I), "motocicleta motoneta ciclomotor capacete segurança viseira art 244"),
     (re.compile(r"\bguincho\b|\bcal[çc]ada\b|\bvaga de idoso\b|\bpcd\b|\bfila dupla\b", re.I), "estacionar veículo passeio remoção vaga reservada art 181 271"),
-    (re.compile(r"\bultrapassar\b|\bfaixa cont[íi]nua\b|\bacostamento\b", re.I), "ultrapassar contramão linha divisão fluxo acostamento art 202 203"),
+    (re.compile(r"\bultrapassar\b|\bfaixa cont[íi]nua\b|\bacostamento\b", re.I), "ultrapassar contramão linha divisão fluxo acostamento art 193 202 203"),
     (re.compile(r"\bfarol\b|\bdrl\b|\brodovia de dia\b", re.I), "luz baixa acesa dia rodovias pista simples luzes rodagem diurna art 40 250"),
     (re.compile(r"\brecorrer\b|\brecurso\b|\badvert[êe]ncia\b|\bjari\b", re.I), "recurso defesa autuação jari advertência por escrito art 267 280 281 285"),
     (re.compile(r"\bppd\b|\bprovis[óo]ria\b|\brenovar cnh\b|\bcnh vencida\b", re.I), "permissão para dirigir carteira nacional habilitação validade trinta dias art 147 148 162"),

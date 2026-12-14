@@ -4,6 +4,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.guardrails import format_brl
 from app.domain.infractions_service import query_infractions
 from app.rag.retriever import retrieve_provisions
 from app.schemas.infraction import InfractionItemSchema
@@ -146,10 +147,15 @@ async def execute_legal_tool(
             {
                 "dispositivo": i.article_code,
                 "conduta": i.conduct_description,
-                "natureza": i.severity,
-                "pontos_cnh": "Suspensão direta (autossuspensiva)" if i.is_self_suspending else i.points,
+                "natureza": {
+                    "leve": "Leve",
+                    "media": "Média",
+                    "grave": "Grave",
+                    "gravissima": "Gravíssima",
+                }.get(i.severity, i.severity),
+                "pontos_cnh": "Suspensão direta da CNH (autossuspensiva)" if i.is_self_suspending else f"{i.points} pontos na CNH",
                 "fator_multiplicador": f"{i.multiplier}x",
-                "valor_multa_reais": f"R$ {i.final_fine_brl:.2f}",
+                "valor_multa_reais": f"R$ {format_brl(i.final_fine_brl)}",
                 "penalidade": i.penalties_raw,
                 "medida_administrativa": i.administrative_measures_raw,
                 "status_vigencia": i.validity_status,

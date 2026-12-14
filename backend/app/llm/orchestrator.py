@@ -11,6 +11,7 @@ from app.core.config import Settings, get_settings
 from app.domain.guardrails import (
     INSUFFICIENT_EVIDENCE_MESSAGE,
     build_verified_sources,
+    format_brl,
     has_sufficient_evidence,
 )
 from app.domain.infractions_service import query_infractions
@@ -78,57 +79,48 @@ def _synthesize_extractive_markdown(
     response_style: str = "detailed",
 ) -> str:
     """
-    Síntese extrativa determinística fundamentada diretamente nos dispositivos do CTB.
-    Utilizada quando GROQ_API_KEY ainda não foi preenchida no ambiente local ou como fallback seguro.
+    Síntese extrativa determinística seguindo o FORMATO OBRIGATÓRIO do TrânsitoAI.
+    Utilizada quando GROQ_API_KEY não está configurada ou como fallback seguro.
     """
-    sections: list[str] = ["### Fundamentação no Código de Trânsito Brasileiro (CTB)"]
+    del response_style
+    sev_map = {
+        "leve": "Leve",
+        "media": "Média",
+        "grave": "Grave",
+        "gravissima": "Gravíssima",
+    }
 
     if ctx.retrieved_infractions:
-        top_infs = ctx.retrieved_infractions[:4]
-        if response_style == "concise":
-            inf = top_infs[0]
-            pts = "suspensão direta da CNH" if inf.is_self_suspending else f"{inf.points} pontos"
-            sections.append(
-                f"Conforme o **{inf.article_code} do CTB**, a conduta configura infração **{inf.severity}** "
-                f"com multa de **R$ {inf.final_fine_brl:.2f}** ({pts}). Penalidade: *{inf.penalties_raw}*."
-            )
-            return "\n\n".join(sections)
-
-        sections.append("#### Infrações e Penalidades Identificadas")
-        for inf in top_infs:
-            pts_txt = (
-                "Suspensão direta do direito de dirigir (autossuspensiva)"
-                if inf.is_self_suspending
-                else f"{inf.points} pontos na CNH"
-            )
-            mult_txt = f" (fator {inf.multiplier}x)" if inf.multiplier > 1 else ""
-            medida_txt = (
-                f"\n  * **Medida administrativa:** {inf.administrative_measures_raw}"
-                if inf.administrative_measures_raw
-                else ""
-            )
-            sections.append(
-                f"* **{inf.article_code} do CTB** — {inf.conduct_description}\n"
-                f"  * **Natureza:** {inf.severity.capitalize()}{mult_txt} | **Valor:** R$ {inf.final_fine_brl:.2f} | **Pontuação:** {pts_txt}\n"
-                f"  * **Penalidade:** {inf.penalties_raw}{medida_txt}"
-            )
+        inf = ctx.retrieved_infractions[0]
+        sev_label = sev_map.get(inf.severity, inf.severity)
+        pts_label = (
+            "Suspensão direta da CNH"
+            if inf.is_self_suspending
+            else f"{inf.points} pontos na CNH"
+        )
+        val_label = format_brl(inf.final_fine_brl)
+        return (
+            f"**A conduta descrita no {inf.article_code} do CTB configura infração de natureza "
+            f"{sev_label.lower()}, sujeita a multa de R$ {val_label}.**\n\n"
+            f"**Fundamentação Legal:**\n"
+            f"- **Artigo:** {inf.article_code} do CTB\n"
+            f"- **O que diz a lei:** {inf.conduct_description}\n"
+            f"- **Penalidade:** Natureza {sev_label} | {pts_label} | Multa de R$ {val_label}"
+        )
 
     if ctx.retrieved_provisions:
-        max_provs = 1 if response_style == "concise" else 3
-        sections.append("#### Dispositivos Legais Vigentes")
-        for prov in ctx.retrieved_provisions[:max_provs]:
-            excerpt = prov.text_current
-            if len(excerpt) > 750:
-                excerpt = excerpt[:750].rsplit(" ", 1)[0] + "..."
-            sections.append(
-                f"**{prov.article_heading}** (*{prov.chapter or prov.category}*):\n> {excerpt}"
-            )
+        prov = ctx.retrieved_provisions[0]
+        excerpt = prov.text_current
+        if len(excerpt) > 600:
+            excerpt = excerpt[:600].rsplit(" ", 1)[0] + "..."
+        return (
+            f"**Consulte abaixo a regra prevista no {prov.article_heading} do Código de Trânsito Brasileiro.**\n\n"
+            f"**Fundamentação Legal:**\n"
+            f"- **Artigo:** {prov.article_heading} do CTB\n"
+            f"- **O que diz a lei:** {excerpt}"
+        )
 
-    sections.append(
-        "*Nota: Resposta gerada em modo extrativo local (defina `GROQ_API_KEY` no arquivo `.env` "
-        "para ativar a síntese generativa com Function Calling via GroqCloud).*"
-    )
-    return "\n\n".join(sections)
+    return INSUFFICIENT_EVIDENCE_MESSAGE
 
 
 async def generate_grounded_chat_reply(
@@ -277,11 +269,16 @@ async def generate_grounded_chat_reply(
                 else first_resp
             )
             final_text = (final_resp.choices[0].message.content or "").strip()
+            rendered_content = final_text or _synthesize_extractive_markdown(
+                ctx, response_style
+            )
             sources = build_verified_sources(
-                ctx.retrieved_provisions, ctx.retrieved_infractions
+                ctx.retrieved_provisions,
+                ctx.retrieved_infractions,
+                answer_text=rendered_content,
             )
             return OrchestratedReply(
-                content=final_text or _synthesize_extractive_markdown(ctx, response_style),
+                content=rendered_content,
                 sources=sources,
                 tools_used=ctx.tools_used,
                 has_sufficient_evidence=True,
@@ -311,10 +308,13 @@ async def generate_grounded_chat_reply(
             has_sufficient_evidence=False,
         )
 
+    rendered_fallback = _synthesize_extractive_markdown(ctx, response_style)
     return OrchestratedReply(
-        content=_synthesize_extractive_markdown(ctx, response_style),
+        content=rendered_fallback,
         sources=build_verified_sources(
-            ctx.retrieved_provisions, ctx.retrieved_infractions
+            ctx.retrieved_provisions,
+            ctx.retrieved_infractions,
+            answer_text=rendered_fallback,
         ),
         tools_used=ctx.tools_used,
         has_sufficient_evidence=True,
