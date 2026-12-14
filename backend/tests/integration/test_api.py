@@ -1,3 +1,7 @@
+import os
+
+os.environ.setdefault("APP_ENV", "test")
+
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch

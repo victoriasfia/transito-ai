@@ -106,7 +106,7 @@ async def query_infractions(
                 only_active=True,
                 chapter="CAPÍTULO XV",
             )
-            sem_uids = [p.provision_uid for p in sem_provs if p.similarity_score >= 0.36]
+            sem_uids = [p.provision_uid for p in sem_provs if p.similarity_score >= 0.22]
             if sem_uids:
                 stmt = (
                     select(Infraction)

@@ -1,72 +1,186 @@
 import gc
 import logging
+import pickle
+import re
+from pathlib import Path
+from pathlib import Path
+import pickle
+import re
 from threading import Lock
+from typing import Protocol
 
 import numpy as np
-import torch
-from sentence_transformers import SentenceTransformer
+from sklearn.decomposition import TruncatedSVD
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import Normalizer
 
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
+# Expansão semântica de sinônimos coloquiais -> terminologia normativa do CTB
+PORTUGUESE_TRAFFIC_SYNONYMS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bbaf[ôo]metro\b|\betil[ôo]metro\b|\blei seca\b|\bb[êe]bado\b", re.I), "álcool substância psicoativa teste art 165 165-A 277 306"),
+    (re.compile(r"\bcadeirinha\b|\bbeb[êe] conforto\b|\bassento de eleva[çc][ãa]o\b", re.I), "crianças idade inferior dez anos banco traseiro retenção art 64 168"),
+    (re.compile(r"\bsinal vermelho\b|\bfurar sinal\b|\bsem[áa]foro\b", re.I), "avançar sinal vermelho semáforo parada obrigatória art 208"),
+    (re.compile(r"\bcelular\b|\bwhatsapp\b|\bsmartphone\b", re.I), "telefone celular fones ouvidos segurando manuseando art 252"),
+    (re.compile(r"\bpontos?\b|\bpontua[çc][ãa]o\b|\bperder a carteira\b|\bsuspens[ãa]o\b", re.I), "pontos suspensão direito dirigir quarenta trinta vinte art 259 261"),
+    (re.compile(r"\bvelocidade\b|\bradar\b|\bacima do limite\b", re.I), "velocidade superior máxima permitida vinte cinquenta por cento art 218"),
+    (re.compile(r"\bmoto\b|\bmotociclista\b|\bgarupa\b|\bviseira\b", re.I), "motocicleta motoneta ciclomotor capacete segurança viseira art 244"),
+    (re.compile(r"\bguincho\b|\bcal[çc]ada\b|\bvaga de idoso\b|\bpcd\b|\bfila dupla\b", re.I), "estacionar veículo passeio remoção vaga reservada art 181 271"),
+    (re.compile(r"\bultrapassar\b|\bfaixa cont[íi]nua\b|\bacostamento\b", re.I), "ultrapassar contramão linha divisão fluxo acostamento art 202 203"),
+    (re.compile(r"\bfarol\b|\bdrl\b|\brodovia de dia\b", re.I), "luz baixa acesa dia rodovias pista simples luzes rodagem diurna art 40 250"),
+    (re.compile(r"\brecorrer\b|\brecurso\b|\badvert[êe]ncia\b|\bjari\b", re.I), "recurso defesa autuação jari advertência por escrito art 267 280 281 285"),
+    (re.compile(r"\bppd\b|\bprovis[óo]ria\b|\brenovar cnh\b|\bcnh vencida\b", re.I), "permissão para dirigir carteira nacional habilitação validade trinta dias art 147 148 162"),
+]
 
-def _compress_word_embeddings_for_low_ram(model: SentenceTransformer) -> None:
+
+def expand_query_synonyms(text: str) -> str:
+    extra_terms: list[str] = []
+    for pattern, expansion in PORTUGUESE_TRAFFIC_SYNONYMS:
+        if pattern.search(text):
+            extra_terms.append(expansion)
+    if not extra_terms:
+        return text
+    return f"{text} {' '.join(extra_terms)}"
+
+
+class EmbedderProtocol(Protocol):
+    @property
+    def backend_name(self) -> str: ...
+
+    def fit_and_encode(self, texts: list[str]) -> np.ndarray: ...
+
+    def encode(self, texts: list[str], batch_size: int = 32) -> np.ndarray: ...
+
+    def encode_query(self, query: str) -> np.ndarray: ...
+
+
+LegalEmbedder = EmbedderProtocol
+
+
+class LightweightLsaEmbedder:
     """
-    Em modelos multilíngues (vocabulário de 250k tokens), a matriz `word_embeddings`
-    ocupa ~384 MB em float32 (~82% da RAM do modelo), mas faz apenas lookup por índice.
-    Armazená-la em float16 corta ~192 MB de RAM mantendo todas as camadas Transformer
-    em float32 nativo (AVX2 rápido em CPU, sem emulação lenta de bfloat16).
+    Embedder semântico LSA (TF-IDF n-gramas + TruncatedSVD + normalização L2) para FAISS.
+    Consome ~20 MB de RAM (contra ~1.3 GB do PyTorch), ideal para o limite de 512 MB do Render Free.
     """
-    try:
-        transformer_mod = model[0].auto_model
-        word_emb = transformer_mod.embeddings.word_embeddings
-        word_emb.to(dtype=torch.float16)
 
-        def _cast_output_to_fp32(_module: torch.nn.Module, _inp: object, out: torch.Tensor) -> torch.Tensor:
-            return out.to(dtype=torch.float32)
+    def __init__(self, indices_dir: Path, n_components: int = 256) -> None:
+        self.model_path = indices_dir / "lsa_vectorizer.pkl"
+        self.n_components = n_components
+        self._pipeline = None
+        self._lock = Lock()
 
-        word_emb.register_forward_hook(_cast_output_to_fp32)
-    except Exception as exc:
-        logger.debug("Compressão fp16 de word_embeddings não aplicada: %s", exc)
+    @property
+    def backend_name(self) -> str:
+        return "lsa_faiss_low_ram"
+
+    def fit_and_encode(self, texts: list[str]) -> np.ndarray:
+        if not texts:
+            return np.empty((0, self.n_components), dtype=np.float32)
+
+        tfidf = TfidfVectorizer(
+            ngram_range=(1, 2),
+            min_df=1,
+            max_df=0.95,
+            sublinear_tf=True,
+            strip_accents="unicode",
+            max_features=25000,
+        )
+        tfidf_matrix = tfidf.fit_transform(texts)
+        max_k = min(self.n_components, tfidf_matrix.shape[0] - 1, tfidf_matrix.shape[1] - 1)
+        max_k = max(max_k, 8)
+
+        svd = TruncatedSVD(n_components=max_k, random_state=42)
+        normalizer = Normalizer(copy=False)
+        lsa = make_pipeline(svd, normalizer)
+        dense_vectors = lsa.fit_transform(tfidf_matrix)
+
+        full_pipeline = make_pipeline(tfidf, lsa)
+        self.model_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.model_path.open("wb") as fp:
+            pickle.dump(full_pipeline, fp)
+
+        with self._lock:
+            self._pipeline = full_pipeline
+
+        return np.ascontiguousarray(dense_vectors, dtype=np.float32)
+
+    def _ensure_loaded(self) -> bool:
+        if self._pipeline is not None:
+            return True
+        if not self.model_path.exists():
+            return False
+        with self._lock:
+            if self._pipeline is None and self.model_path.exists():
+                with self.model_path.open("rb") as fp:
+                    self._pipeline = pickle.load(fp)
+        return self._pipeline is not None
+
+    def encode(self, texts: list[str], batch_size: int = 32) -> np.ndarray:
+        del batch_size
+        if not texts:
+            return np.empty((0, self.n_components), dtype=np.float32)
+        if not self._ensure_loaded():
+            return self.fit_and_encode(texts)
+        vecs = self._pipeline.transform(texts)
+        return np.ascontiguousarray(vecs, dtype=np.float32)
+
+    def encode_query(self, query: str) -> np.ndarray:
+        expanded = expand_query_synonyms(query)
+        return self.encode([expanded])
 
 
-class LegalEmbedder:
+class SentenceTransformerEmbedder:
     """
-    Gerador de embeddings semânticos com carregamento sob demanda (lazy)
-    otimizado para baixa RAM (< 512MB no Render Free) e alta velocidade em CPU AVX2.
+    Embedder denso com SentenceTransformers (imports de PyTorch 100% lazy para não
+    consumir RAM caso o modo leve de cloud esteja ativo).
     """
 
     def __init__(self, model_name: str, low_memory_precision: bool = True) -> None:
         self.model_name = model_name
         self.low_memory_precision = low_memory_precision
-        self._model: SentenceTransformer | None = None
+        self._model = None
         self._lock = Lock()
 
-    def _ensure_loaded(self) -> SentenceTransformer:
+    @property
+    def backend_name(self) -> str:
+        return f"sentence_transformers ({self.model_name})"
+
+    def _ensure_loaded(self):
         if self._model is not None:
             return self._model
 
         with self._lock:
             if self._model is None:
-                logger.info("Carregando modelo SentenceTransformers: %s", self.model_name)
-                # Usa até 2 threads para inferência rápida sem inflar arenas de memória
+                import torch
+                from sentence_transformers import SentenceTransformer
+
+                logger.info("Carregando SentenceTransformers: %s", self.model_name)
                 torch.set_num_threads(2)
                 model = SentenceTransformer(self.model_name, device="cpu")
                 model.eval()
                 if self.low_memory_precision:
-                    _compress_word_embeddings_for_low_ram(model)
+                    try:
+                        word_emb = model[0].auto_model.embeddings.word_embeddings
+                        word_emb.to(dtype=torch.float16)
+                        word_emb.register_forward_hook(
+                            lambda _m, _i, out: out.to(dtype=torch.float32)
+                        )
+                    except Exception:
+                        pass
                 gc.collect()
                 self._model = model
-                logger.info(
-                    "Modelo de embeddings pronto (low_ram_fp16_lookup=%s)",
-                    self.low_memory_precision,
-                )
         return self._model
+
+    def fit_and_encode(self, texts: list[str]) -> np.ndarray:
+        return self.encode(texts, batch_size=24)
 
     def encode(self, texts: list[str], batch_size: int = 32) -> np.ndarray:
         if not texts:
             return np.empty((0, 384), dtype=np.float32)
+        import torch
 
         model = self._ensure_loaded()
         with torch.inference_mode():
@@ -83,15 +197,26 @@ class LegalEmbedder:
         return self.encode([query], batch_size=1)
 
 
-_embedder_instance: LegalEmbedder | None = None
+_embedder_instance: EmbedderProtocol | None = None
 
 
-def get_embedder() -> LegalEmbedder:
+def get_embedder() -> EmbedderProtocol:
     global _embedder_instance
     if _embedder_instance is None:
         settings = get_settings()
-        _embedder_instance = LegalEmbedder(
-            model_name=settings.embedding_model,
-            low_memory_precision=settings.embedding_quantize_int8,
-        )
+        if settings.embedding_backend == "lsa":
+            _embedder_instance = LightweightLsaEmbedder(settings.indices_dir)
+        else:
+            try:
+                import sentence_transformers  # noqa: F401
+
+                _embedder_instance = SentenceTransformerEmbedder(
+                    model_name=settings.embedding_model,
+                    low_memory_precision=settings.embedding_quantize_int8,
+                )
+            except ImportError:
+                logger.info(
+                    "sentence-transformers não instalado; utilizando LightweightLsaEmbedder para baixa RAM."
+                )
+                _embedder_instance = LightweightLsaEmbedder(settings.indices_dir)
     return _embedder_instance

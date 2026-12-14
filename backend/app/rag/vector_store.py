@@ -14,10 +14,10 @@ logger = logging.getLogger(__name__)
 class FaissVectorStore:
     """Gerencia o índice vetorial FAISS (similaridade de cosseno via IndexFlatIP)."""
 
-    def __init__(self, indices_dir: Path) -> None:
+    def __init__(self, indices_dir: Path, prefix: str = "ctb") -> None:
         self.indices_dir = indices_dir
-        self.index_path = indices_dir / "ctb.faiss"
-        self.meta_path = indices_dir / "ctb_meta.json"
+        self.index_path = indices_dir / f"{prefix}.faiss"
+        self.meta_path = indices_dir / f"{prefix}_meta.json"
         self._index: faiss.Index | None = None
         self._provision_uids: list[str] = []
         self._lock = Lock()
@@ -47,7 +47,11 @@ class FaissVectorStore:
         self.indices_dir.mkdir(parents=True, exist_ok=True)
         faiss.write_index(index, str(self.index_path))
         self.meta_path.write_text(
-            json.dumps({"provision_uids": provision_uids}, ensure_ascii=False, indent=2),
+            json.dumps(
+                {"dimension": dimension, "provision_uids": provision_uids},
+                ensure_ascii=False,
+                indent=2,
+            ),
             encoding="utf-8",
         )
 
@@ -75,7 +79,10 @@ class FaissVectorStore:
             meta = json.loads(self.meta_path.read_text(encoding="utf-8"))
             self._provision_uids = meta.get("provision_uids", [])
             logger.info(
-                "Índice FAISS carregado (%d vetores)", self._index.ntotal
+                "Índice FAISS carregado de %s (%d vetores, dim=%d)",
+                self.index_path.name,
+                self._index.ntotal,
+                self._index.d,
             )
             return True
 
@@ -86,6 +93,14 @@ class FaissVectorStore:
         q_vec = np.ascontiguousarray(query_vector, dtype=np.float32)
         if q_vec.ndim == 1:
             q_vec = q_vec.reshape(1, -1)
+
+        if q_vec.shape[1] != self._index.d:
+            logger.warning(
+                "Dimensão da query (%d) difere do índice FAISS (%d).",
+                q_vec.shape[1],
+                self._index.d,
+            )
+            return []
 
         k = min(top_k, int(self._index.ntotal))
         if k <= 0:
@@ -106,6 +121,7 @@ def get_vector_store() -> FaissVectorStore:
     global _vector_store
     if _vector_store is None:
         settings = get_settings()
-        _vector_store = FaissVectorStore(settings.indices_dir)
+        prefix = "ctb_lsa" if settings.embedding_backend == "lsa" else "ctb"
+        _vector_store = FaissVectorStore(settings.indices_dir, prefix=prefix)
         _vector_store.load_if_exists()
     return _vector_store

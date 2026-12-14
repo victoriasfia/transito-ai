@@ -1,6 +1,7 @@
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -12,6 +13,12 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+DEFAULT_ALLOWED_ORIGINS = (
+    "http://localhost:5173,"
+    "http://127.0.0.1:5173,"
+    "https://transito-ai-47s8.onrender.com"
+)
 
 
 class Settings(BaseSettings):
@@ -27,8 +34,11 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     app_env: str = "development"  # development | production | test
     app_port: int = 8000
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = DEFAULT_ALLOWED_ORIGINS
     cors_origin_regex: str | None = None
+
+    # Auto-ingestão no startup caso o banco PostgreSQL esteja vazio (essencial no Render Free sem Shell)
+    auto_bootstrap_on_startup: bool = True
 
     # Banco de dados (compatível com PostgreSQL via Podman, Render, Neon ou SQLite em testes)
     database_url: str = (
@@ -41,13 +51,14 @@ class Settings(BaseSettings):
     )
     data_dir: Path = PROJECT_ROOT / "data"
 
-    # RAG — SentenceTransformers + FAISS
+    # RAG — 'sentence_transformers' (local / >= 2GB RAM) ou 'lsa' (Render Free 512MB RAM)
+    embedding_backend: Literal["sentence_transformers", "lsa"] = "sentence_transformers"
     embedding_model: str = (
         "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     )
     embedding_quantize_int8: bool = True
     rag_top_k: int = 5
-    rag_min_score: float = 0.36
+    rag_min_score: float = 0.22
 
     # LLM — GroqCloud
     groq_api_key: str = ""
@@ -70,13 +81,18 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        if self.cors_origins.strip() == "*":
+        raw = (self.cors_origins or "").strip()
+        if raw == "*":
             return ["*"]
-        return [
-            origin.strip().rstrip("/")
-            for origin in self.cors_origins.split(",")
-            if origin.strip()
-        ]
+
+        # Mescla origens configuradas com as origens padrão (evita bloqueio se CORS_ORIGINS vier vazio no Render)
+        combined = f"{raw},{DEFAULT_ALLOWED_ORIGINS}" if raw else DEFAULT_ALLOWED_ORIGINS
+        origins: list[str] = []
+        for item in combined.split(","):
+            cleaned = item.strip().rstrip("/")
+            if cleaned and cleaned not in origins:
+                origins.append(cleaned)
+        return origins
 
     @property
     def raw_data_dir(self) -> Path:

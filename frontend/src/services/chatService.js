@@ -6,13 +6,19 @@ import { getSimulatedCtbResponse } from '../data/mockCtbResponses';
  * - Aceita URL sem `/api/v1` ou com barra final (ex: https://meu-backend.onrender.com/)
  * - Aceita `VITE_BACKEND_HOST` injetado via Blueprint do Render (ex: meu-backend.onrender.com)
  */
+const PRODUCTION_DEFAULT_API_URL =
+  'https://transito-ai-backend.onrender.com/api/v1';
+const LOCAL_DEFAULT_API_URL = 'http://localhost:8000/api/v1';
+
 function resolveApiBaseUrl() {
   const explicitUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
   const renderHost = (import.meta.env.VITE_BACKEND_HOST || '').trim();
   const raw = explicitUrl || renderHost;
 
   if (!raw) {
-    return 'http://localhost:8000/api/v1';
+    return import.meta.env.PROD
+      ? PRODUCTION_DEFAULT_API_URL
+      : LOCAL_DEFAULT_API_URL;
   }
 
   let normalized = raw.replace(/\/+$/, '');
@@ -40,6 +46,10 @@ function resolveUseMock() {
   const flag = (import.meta.env.VITE_USE_MOCK_API || '').trim().toLowerCase();
   if (flag === 'true') return true;
   if (flag === 'false') return false;
+
+  if (import.meta.env.PROD) {
+    return false;
+  }
 
   const hasRemoteApi = Boolean(
     (import.meta.env.VITE_API_BASE_URL || '').trim() ||

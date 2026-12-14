@@ -1,5 +1,5 @@
 services:
-  # 1. Backend FastAPI
+  # 1. Backend FastAPI — https://transito-ai-backend.onrender.com (Render Free: 512 MB RAM)
   - type: web
     name: transito-ai-backend
     runtime: docker
@@ -10,26 +10,26 @@ services:
     envVars:
       - key: APP_ENV
         value: production
-      - key: EMBEDDING_QUANTIZE_INT8
+      - key: EMBEDDING_BACKEND
+        value: lsa
+      - key: AUTO_BOOTSTRAP_ON_STARTUP
         value: "true"
       - key: OMP_NUM_THREADS
         value: "1"
-      - key: TOKENIZERS_PARALLELISM
-        value: "false"
       - key: GROQ_MODEL
         value: llama-3.3-70b-versatile
       - key: GROQ_API_KEY
         sync: false
       - key: CORS_ORIGINS
-        sync: false
+        value: https://transito-ai-47s8.onrender.com,http://localhost:5173
       - key: DATABASE_URL
         fromDatabase:
           name: transito-ai-db
           property: connectionString
 
-  # 2. Frontend
+  # 2. Frontend Static Site — https://transito-ai-47s8.onrender.com (100% Gratuito, 0h consumidas)
   - type: web
-    name: transito-ai
+    name: transito-ai-47s8
     runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
@@ -45,11 +45,8 @@ services:
     envVars:
       - key: VITE_USE_MOCK_API
         value: "false"
-      - key: VITE_BACKEND_HOST
-        fromService:
-          type: web
-          name: transito-ai-backend
-          property: host
+      - key: VITE_API_BASE_URL
+        value: https://transito-ai-backend.onrender.com/api/v1
 
 databases:
   - name: transito-ai-db
